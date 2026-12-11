@@ -53,6 +53,7 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
   background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
   background-size:calc(100%/8) calc(100%/8)}
 .hint{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:rgba(255,255,255,.4);text-align:center;font-size:.95rem;transition:opacity .2s}
+.hint em{font-style:normal}
 .hint span{display:block;font-family:var(--ar);font-size:5rem;line-height:1.2;color:rgba(255,255,255,.12)}
 .pad.has-ink .hint{opacity:0}
 .tools{display:flex;gap:.6rem;margin-top:.9rem;flex-wrap:wrap}
@@ -183,7 +184,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
           <div class="pad" id="pad">
             <div class="gridlines"></div>
             <canvas id="draw" width="560" height="560" aria-label="Drawing area: draw an Arabic letter with your mouse, finger or pen"></canvas>
-            <div class="hint" id="hint"><div><span>ب</span>Draw one letter here</div></div>
+            <div class="hint" id="hint"><div><span id="hintLetter">ب</span><em id="hintText">Draw one letter here</em></div></div>
           </div>
           <div class="tools">
             <button class="btn primary" id="clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Clear</button>
@@ -424,8 +425,14 @@ LETTERS.forEach(function(l,i){
   c.addEventListener("click",function(){ choose(target===i?null:i); });
   chipsEl.appendChild(c); chips.push(c);
 });
+var hintLetter=document.getElementById("hintLetter"), hintText=document.getElementById("hintText");
+function setHint(i){
+  if (i===null){ hintLetter.textContent=LETTERS[Math.floor(Math.random()*LETTERS.length)]; hintText.textContent="Draw one letter here"; }
+  else { hintLetter.textContent=LETTERS[i]; hintText.textContent="Now write "+NAMES[i]; }
+}
+setHint(null);
 function choose(i){
-  target=i; chips.forEach(function(c,k){ c.setAttribute("aria-pressed", k===i?"true":"false"); });
+  target=i; setHint(i); chips.forEach(function(c,k){ c.setAttribute("aria-pressed", k===i?"true":"false"); });
   task.innerHTML = i===null ? "Write any letter" : "Write <strong>"+LETTERS[i]+"</strong> ("+NAMES[i]+")";
   strokes=[]; redraw(); reset();
 }
