@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arabic Handwriting Recognition with CNNs · Live demo</title>
+<meta name="description" content="Draw an Arabic letter and a convolutional neural network recognises it in your browser. Computer vision project by Rama Alaqra and Laith Swies, Birzeit University.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310201E'/%3E%3Ctext x='16' y='24' text-anchor='middle' font-family='Arial' font-weight='700' font-size='22' fill='%2334C79A'%3E%D8%B9%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@500;700&display=swap">
+<style>
+:root{
+  --paper:#F4F6F5; --card:#FFFFFF; --ink:#10201E; --soft:#4A5B58; --mute:#7F8E8B;
+  --line:#DCE3E1; --green:#0B7A5E; --green-2:#34C79A; --amber:#E8A824; --red:#C8503C;
+  --ar:"IBM Plex Sans Arabic","Noto Sans Arabic",Tahoma,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:"IBM Plex Sans",system-ui,sans-serif;color:var(--ink);background:var(--paper);line-height:1.6;font-size:16px}
+a{color:inherit}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+:focus-visible{outline:3px solid var(--green-2);outline-offset:2px}
+.wrap{width:min(1160px,100% - 2.5rem);margin-inline:auto}
+
+/* top bar */
+.top{border-bottom:1px solid var(--line);background:rgba(244,246,245,.92);backdrop-filter:blur(8px);position:sticky;top:0;z-index:10}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:60px;gap:1rem}
+.logo{display:flex;align-items:center;gap:.6rem;font-weight:600;text-decoration:none;white-space:nowrap}
+.logo b{width:32px;height:32px;border-radius:8px;background:var(--ink);color:var(--green-2);display:grid;place-items:center;font-family:var(--ar);font-size:1.25rem;line-height:1}
+.links{display:flex;gap:1.4rem;font-size:.92rem}
+.links a{text-decoration:none;color:var(--soft)}
+.links a:hover{color:var(--ink)}
+.links .gh{color:var(--ink);font-weight:600}
+
+/* hero demo */
+.hero{padding:clamp(2rem,5vw,3.5rem) 0 clamp(3rem,6vw,5rem)}
+.intro{max-width:720px;margin-bottom:2rem}
+.intro h1{font-size:clamp(2rem,1.3rem + 3vw,3.3rem);line-height:1.08;letter-spacing:-.02em;font-weight:700}
+.intro h1 span{font-family:var(--ar);color:var(--green);font-weight:700}
+.intro p{color:var(--soft);font-size:clamp(1rem,.95rem + .3vw,1.15rem);margin-top:1rem;max-width:60ch}
+
+.demo{display:grid;gap:1.25rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1.1rem}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.8rem;min-height:40px}
+.panel-head h2{font-size:1rem;font-weight:600}
+.task{font-size:.95rem;color:var(--soft)}
+.task strong{font-family:var(--ar);font-size:1.6rem;color:var(--ink);vertical-align:-3px;margin:0 .2rem}
+
+.pad{position:relative;aspect-ratio:1;width:100%;border-radius:12px;overflow:hidden;background:var(--ink);touch-action:none}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.pad .gridlines{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);
+  background-size:calc(100%/8) calc(100%/8)}
+.hint{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:rgba(255,255,255,.4);text-align:center;font-size:.95rem;transition:opacity .2s}
+.hint span{display:block;font-family:var(--ar);font-size:5rem;line-height:1.2;color:rgba(255,255,255,.12)}
+.pad.has-ink .hint{opacity:0}
+.tools{display:flex;gap:.6rem;margin-top:.9rem;flex-wrap:wrap}
+.btn{text-decoration:none;display:inline-flex;align-items:center;gap:.45rem;padding:.65rem 1.1rem;border-radius:10px;font-weight:600;font-size:.92rem;border:1.5px solid var(--line);background:var(--card);transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.primary:hover{background:#21403c}
+.btn svg{width:17px;height:17px}
+
+.result{display:grid;gap:1rem}
+.answer{display:flex;align-items:center;gap:1.2rem;min-height:150px}
+.big{font-family:var(--ar);font-size:clamp(5.5rem,4rem + 5vw,8rem);line-height:1;width:1.3em;text-align:center;font-weight:700;color:var(--ink);flex:none;transition:color .2s}
+.big.empty{color:var(--line)}
+.ans-text .name{font-size:1.5rem;font-weight:700;line-height:1.2}
+.ans-text .conf{color:var(--soft);margin-top:.2rem}
+.verdict{display:inline-block;margin-top:.6rem;font-weight:600;font-size:.9rem;padding:.25rem .7rem;border-radius:999px}
+.verdict.ok{background:rgba(11,122,94,.12);color:var(--green)}
+.verdict.no{background:rgba(200,80,60,.12);color:var(--red)}
+
+.bars{display:grid;gap:.55rem}
+.bar{display:grid;grid-template-columns:2.2rem 1fr 3.4rem;align-items:center;gap:.7rem;font-size:.92rem}
+.bar .l{font-family:var(--ar);font-size:1.4rem;text-align:center;line-height:1}
+.bar .track{height:12px;border-radius:99px;background:var(--paper);overflow:hidden}
+.bar .fill{height:100%;width:0;border-radius:99px;background:var(--mute);transition:width .35s ease}
+.bar:first-child .fill{background:var(--green)}
+.bar .p{text-align:right;color:var(--soft);font-variant-numeric:tabular-nums}
+
+.sees{display:flex;gap:1rem;align-items:center;border-top:1px solid var(--line);padding-top:1rem}
+.sees canvas{width:96px;height:96px;image-rendering:pixelated;border-radius:6px;background:#000;flex:none}
+.sees p{font-size:.88rem;color:var(--soft)}
+.sees p b{color:var(--ink)}
+
+.letters{margin-top:1.25rem}
+.letters h3{font-size:.95rem;font-weight:600;margin-bottom:.6rem}
+.letters h3 span{font-weight:400;color:var(--mute)}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:.45rem;direction:rtl}
+.chip{height:52px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-family:var(--ar);font-size:1.55rem;line-height:1;display:grid;place-items:center;transition:border-color .15s,background .15s}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.done{border-color:var(--green);box-shadow:inset 0 -3px 0 var(--green)}
+.score{font-size:.9rem;color:var(--soft);margin-top:.6rem}
+
+.note{font-size:.85rem;color:var(--mute);margin-top:1rem;max-width:80ch}
+
+/* sections */
+section.block{padding:clamp(3.5rem,7vw,5.5rem) 0;border-top:1px solid var(--line)}
+.block h2{font-size:clamp(1.6rem,1.2rem + 1.6vw,2.3rem);line-height:1.15;letter-spacing:-.015em;margin-bottom:.8rem}
+.lede{color:var(--soft);max-width:65ch;font-size:1.05rem}
+.facts{display:grid;gap:1rem;margin-top:2rem}
+.fact{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.2rem 1.3rem}
+.fact .n{font-size:2rem;font-weight:700;line-height:1.1}
+.fact .t{color:var(--soft);font-size:.95rem;margin-top:.3rem}
+
+.results{margin-top:2.2rem;display:grid;gap:1.4rem}
+.row{display:grid;gap:.45rem}
+.row-top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;flex-wrap:wrap}
+.row-top b{font-size:1.02rem}
+.row-top small{color:var(--mute);font-size:.88rem}
+.rbar{position:relative;height:30px;border-radius:8px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.rbar .before,.rbar .after{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.rbar .after{background:var(--green)}
+.rbar .before{background:#9FB4AF}
+.rbar .val{position:absolute;right:.7rem;top:50%;transform:translateY(-50%);font-weight:700;font-size:.92rem;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:1.4rem;font-size:.88rem;color:var(--soft);margin-top:1.4rem;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:.4rem}
+.axis{font-size:.8rem;color:var(--mute);display:flex;justify-content:space-between;margin-top:.3rem}
+
+.steps{display:grid;gap:1rem;margin-top:2rem;counter-reset:s}
+.step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.3rem;position:relative}
+.step::before{counter-increment:s;content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;font-size:.9rem;margin-bottom:.8rem}
+.step h3{font-size:1.08rem;margin-bottom:.3rem}
+.step p{color:var(--soft);font-size:.95rem}
+
+.aug{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.2rem}
+.aug span{padding:.35rem .8rem;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:.88rem}
+.aug span.used{border-color:var(--green);color:var(--green);font-weight:600}
+
+.team{display:grid;gap:1rem;margin-top:2rem}
+.person{display:flex;gap:1rem;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.2rem}
+.avatar{width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.person small{display:block;color:var(--mute)}
+.cta{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:2rem}
+
+footer{border-top:1px solid var(--line);padding:2rem 0;color:var(--mute);font-size:.88rem}
+footer .wrap{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+
+@media (min-width:640px){
+  .facts{grid-template-columns:repeat(3,1fr)}
+  .team{grid-template-columns:repeat(3,1fr)}
+  .steps{grid-template-columns:repeat(2,1fr)}
+}
+@media (min-width:900px){
+  .demo{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}
+  .steps{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:560px){.links a:not(.gh){display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#"><b>ع</b> Arabic Handwriting CNN</a>
+    <nav class="links">
+      <a href="#project">Project</a>
+      <a href="#results">Results</a>
+      <a href="#method">Method</a>
+      <a class="gh" href="https://github.com/rama-alaqra/arabic-handwriting-recognition-cnn">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="intro">
+        <h1>Write a letter. <span>اكتب حرفاً</span><br>A neural network reads it.</h1>
+        <p>Draw any of the 28 Arabic letters in the box. A convolutional neural network trained on 13,440 handwritten samples recognises it instantly, right here in your browser.</p>
+      </div>
+
+      <div class="demo">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Drawing pad</h2>
+            <p class="task" id="task">Write any letter</p>
+          </div>
+          <div class="pad" id="pad">
+            <div class="gridlines"></div>
+            <canvas id="draw" width="560" height="560" aria-label="Drawing area: draw an Arabic letter with your mouse, finger or pen"></canvas>
+            <div class="hint" id="hint"><div><span>ب</span>Draw one letter here</div></div>
+          </div>
+          <div class="tools">
+            <button class="btn primary" id="clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>Clear</button>
+            <button class="btn" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo stroke</button>
+            <button class="btn" id="random">Give me a letter</button>
+          </div>
+
+          <div class="letters">
+            <h3>Practice a letter <span>— pick one, then draw it</span></h3>
+            <div class="chips" id="chips"></div>
+            <p class="score" id="score">Letters you've written correctly: 0 of 28</p>
+          </div>
+        </div>
+
+        <div class="panel result" aria-live="polite">
+          <div class="panel-head"><h2>Prediction</h2></div>
+          <div class="answer">
+            <div class="big empty" id="big">؟</div>
+            <div class="ans-text">
+              <div class="name" id="name">Waiting for a letter</div>
+              <div class="conf" id="conf">Start drawing on the pad.</div>
+              <span class="verdict" id="verdict" hidden></span>
+            </div>
+          </div>
+          <div class="bars" id="bars"></div>
+          <div class="sees">
+            <canvas id="seen" width="32" height="32" aria-hidden="true"></canvas>
+            <p><b>What the CNN sees.</b> Your drawing is cropped, centred and shrunk to 32 × 32 pixels, the same format as the training images.</p>
+          </div>
+        </div>
+      </div>
+      <p class="note">The live demo runs a slimmed-down version of Model 3 (the same 3×3 convolution and max-pooling blocks, 28k parameters instead of 351k), retrained on the same AHCD dataset so it is small enough to run in a browser. It scores 95.7% on the 3,360 test images. The models from the course report are compared below.</p>
+    </div>
+  </section>
+
+  <section class="block" id="project">
+    <div class="wrap">
+      <h2>About the project</h2>
+      <p class="lede">Arabic handwriting is hard for computers to read: many letters share a shape and differ only by the number and position of dots, and every writer's style is different. For the Computer Vision course (ENCS5343) at Birzeit University, we built and compared several convolutional neural networks that classify handwritten Arabic letters, then improved them with data augmentation and transfer learning.</p>
+      <div class="facts">
+        <div class="fact"><div class="n">16,800</div><div class="t">handwritten letters in the AHCD dataset, written by 60 people</div></div>
+        <div class="fact"><div class="n">28</div><div class="t">classes, from alef (ا) to yeh (ي), balanced with 600 images each</div></div>
+        <div class="fact"><div class="n">96.22%</div><div class="t">best test accuracy in the report (custom Model 2 with augmentation)</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="results">
+    <div class="wrap">
+      <h2>Results from the report</h2>
+      <p class="lede">Test accuracy of each model on images from writers it never saw during training, before and after data augmentation.</p>
+      <div class="results" id="resultRows"></div>
+      <div class="axis"><span>80%</span><span>85%</span><span>90%</span><span>95%</span><span>100%</span></div>
+      <div class="legend">
+        <span><i style="background:#9FB4AF"></i>Before augmentation</span>
+        <span><i style="background:var(--green)"></i>After augmentation</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="method">
+    <div class="wrap">
+      <h2>How we built it</h2>
+      <p class="lede">From exploring the data to transfer learning, each step built on the last.</p>
+      <div class="steps">
+        <div class="step"><h3>Explore the data</h3><p>Checked class balance and missing values, plotted a sample and histogram of every class. The images are binarised (0 or 255), so pixels were scaled to 0–1.</p></div>
+        <div class="step"><h3>Build custom CNNs</h3><p>Designed three CNNs in Keras, from two large 5×5 convolutions to an 8-layer stack of 3×3 blocks, using dropout, batch normalisation and L2 regularisation. Trained with Adam and early stopping.</p></div>
+        <div class="step"><h3>Augment the data</h3><p>Visualised 14 augmentation methods on the letters, then kept the ones that help: small rotations, zoom, flips and nearest-pixel fill.</p></div>
+        <div class="step"><h3>Try a published architecture</h3><p>Adapted AlexNet to 224 × 224 greyscale input and 28 outputs, trained from scratch, then again on augmented data.</p></div>
+        <div class="step"><h3>Transfer learning</h3><p>Took a CNN pre-trained on handwritten Russian letters, swapped its input and output layers, and fine-tuned it on Arabic: 95.77% after augmentation.</p></div>
+        <div class="step"><h3>Compare</h3><p>Weighed accuracy against model size: Model 1 is the most efficient, Model 2 the most accurate, and transfer learning the quickest to adapt.</p></div>
+      </div>
+      <div class="aug" aria-label="Augmentation methods tested">
+        <span class="used">Rotation</span><span class="used">Zoom</span><span class="used">Horizontal flip</span><span class="used">Nearest fill</span>
+        <span>Erosion</span><span>Shear</span><span>Shift</span><span>Crop</span><span>Affine</span><span>Perspective</span><span>Blur</span><span>Vertical flip</span><span>Screw rotation</span><span>Multi-line</span>
+      </div>
+      <p class="note">Green: augmentation methods kept for training. Grey: tested and visualised, then left out.</p>
+    </div>
+  </section>
+
+  <section class="block" id="team">
+    <div class="wrap">
+      <h2>Team</h2>
+      <div class="team">
+        <div class="person"><div class="avatar">RA</div><div><b>Rama Alaqra</b><small>Computer Engineering, Birzeit University</small></div></div>
+        <div class="person"><div class="avatar">LS</div><div><b>Laith Swies</b><small>Computer Engineering, Birzeit University</small></div></div>
+        <div class="person"><div class="avatar">AQ</div><div><b>Dr. Aziz Qaroush</b><small>Supervisor</small></div></div>
+      </div>
+      <div class="cta">
+        <a class="btn primary" href="Course_Project_Report.pdf">Read the full report (PDF)</a>
+        <a class="btn" href="https://github.com/rama-alaqra/arabic-handwriting-recognition-cnn">View on GitHub</a>
+        <a class="btn" href="https://github.com/rama-alaqra/arabic-handwriting-recognition-cnn/tree/main/code">Source code</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>ENCS5343 Computer Vision · Birzeit University · January 2024</span>
+    <span>Dataset: AHCD, El-Sawy, Loey &amp; El-Bakry (2017)</span>
+  </div>
+</footer>
+
+<script src="model.js"></script>
+<script>
+(function(){
+"use strict";
+var LETTERS = ["ا","ب","ت","ث","ج","ح","خ","د","ذ","ر","ز","س","ش","ص","ض","ط","ظ","ع","غ","ف","ق","ك","ل","م","ن","ه","و","ي"];
+var NAMES = ["Alef","Beh","Teh","Theh","Jeem","Hah","Khah","Dal","Thal","Reh","Zain","Seen","Sheen","Sad","Dad","Tah","Zah","Ain","Ghain","Feh","Qaf","Kaf","Lam","Meem","Noon","Heh","Waw","Yeh"];
+
+/* ---------- Model: decode int8 weights and run the CNN ---------- */
+var W = {};
+(function load(){
+  var raw = atob(window.AHCR_MODEL.data), bytes = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  var off = 0;
+  window.AHCR_MODEL.meta.forEach(function(m){
+    var name = m[0], kind = m[1], n = m[2], scale = m[3], arr = new Float32Array(n);
+    if (kind === "f32") { var dv = new DataView(bytes.buffer, off, n*4); for (var j=0;j<n;j++) arr[j]=dv.getFloat32(j*4,true); off += n*4; }
+    else { var q = new Int8Array(bytes.buffer, off, n); for (var k=0;k<n;k++) arr[k]=q[k]*scale; off += n; while (off % 4) off++; }
+    W[name] = arr;
+  });
+})();
+
+function conv(x, C, H, Wd, w, b, O){ // 3x3, padding 1, then ReLU
+  var out = new Float32Array(O*H*Wd);
+  for (var o=0;o<O;o++){
+    for (var y=0;y<H;y++) for (var xx=0;xx<Wd;xx++){
+      var s = b[o];
+      for (var c=0;c<C;c++){
+        var wb = ((o*C+c)*9), xb = c*H*Wd;
+        for (var i=-1;i<=1;i++){ var yy=y+i; if (yy<0||yy>=H) continue;
+          for (var j=-1;j<=1;j++){ var xj=xx+j; if (xj<0||xj>=Wd) continue;
+            s += w[wb+(i+1)*3+(j+1)] * x[xb+yy*Wd+xj]; } }
+      }
+      out[(o*H+y)*Wd+xx] = s>0?s:0;
+    }
+  }
+  return out;
+}
+function pool(x, C, H, Wd){
+  var h=H/2, w=Wd/2, out=new Float32Array(C*h*w);
+  for (var c=0;c<C;c++) for (var y=0;y<h;y++) for (var xx=0;xx<w;xx++){
+    var a=c*H*Wd, i=a+(2*y)*Wd+2*xx;
+    out[(c*h+y)*w+xx]=Math.max(x[i],x[i+1],x[i+Wd],x[i+Wd+1]);
+  }
+  return out;
+}
+function predict(img){ // img: Float32Array(1024), 0..1, white letter on black
+  var a = pool(conv(img,1,32,32,W["c1.weight"],W["c1.bias"],16),16,32,32);
+  a = pool(conv(a,16,16,16,W["c2.weight"],W["c2.bias"],32),32,16,16);
+  a = pool(conv(a,32,8,8,W["c3.weight"],W["c3.bias"],32),32,8,8);
+  var fw=W["fc.weight"], fb=W["fc.bias"], logits=new Float32Array(28), mx=-1e9;
+  for (var k=0;k<28;k++){ var s=fb[k]; for (var n=0;n<512;n++) s+=fw[k*512+n]*a[n]; logits[k]=s; if(s>mx)mx=s; }
+  var sum=0; for (k=0;k<28;k++){ logits[k]=Math.exp(logits[k]-mx); sum+=logits[k]; }
+  for (k=0;k<28;k++) logits[k]/=sum;
+  return logits;
+}
+window.AHCR = { predict: predict, letters: LETTERS };
+
+/* ---------- Drawing pad ---------- */
+var pad = document.getElementById("pad"), cv = document.getElementById("draw"), ctx = cv.getContext("2d");
+var strokes = [], current = null, timer = null;
+function lineW(){ return cv.width * 0.045; }
+function redraw(){
+  ctx.fillStyle = "#000"; ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.strokeStyle = "#fff"; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = lineW(); ctx.fillStyle = "#fff";
+  strokes.forEach(function(s){
+    if (s.length === 1){ ctx.beginPath(); ctx.arc(s[0][0],s[0][1],lineW()/2,0,Math.PI*2); ctx.fill(); return; }
+    ctx.beginPath(); ctx.moveTo(s[0][0],s[0][1]);
+    for (var i=1;i<s.length;i++) ctx.lineTo(s[i][0],s[i][1]);
+    ctx.stroke();
+  });
+  pad.classList.toggle("has-ink", strokes.length>0);
+}
+function pos(e){ var r = cv.getBoundingClientRect(); return [(e.clientX-r.left)*cv.width/r.width, (e.clientY-r.top)*cv.height/r.height]; }
+cv.addEventListener("pointerdown", function(e){ e.preventDefault(); cv.setPointerCapture(e.pointerId); current=[pos(e)]; strokes.push(current); clearTimeout(timer); redraw(); });
+cv.addEventListener("pointermove", function(e){ if(!current) return; current.push(pos(e)); redraw(); });
+function end(){ if(!current) return; current=null; clearTimeout(timer); timer=setTimeout(run, 250); }
+cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+document.getElementById("clear").addEventListener("click", function(){ strokes=[]; redraw(); reset(); });
+document.getElementById("undo").addEventListener("click", function(){ strokes.pop(); redraw(); strokes.length ? run() : reset(); });
+redraw();
+
+/* ---------- Preprocess: crop, centre, scale to 22 px inside 32x32 ---------- */
+var seen = document.getElementById("seen"), sctx = seen.getContext("2d");
+function toInput(src){
+  var w = src.width, h = src.height, d = src.getContext("2d").getImageData(0,0,w,h).data;
+  var x0=w,y0=h,x1=-1,y1=-1;
+  for (var y=0;y<h;y++) for (var x=0;x<w;x++) if (d[(y*w+x)*4] > 50){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  if (x1 < 0) return null;
+  var bw=x1-x0+1, bh=y1-y0+1, s=22/Math.max(bw,bh), nw=Math.max(1,Math.round(bw*s)), nh=Math.max(1,Math.round(bh*s));
+  // shrink in halves for smooth downsampling
+  var tmp=document.createElement("canvas"); tmp.width=bw; tmp.height=bh;
+  tmp.getContext("2d").drawImage(src,x0,y0,bw,bh,0,0,bw,bh);
+  while (tmp.width/2 > nw && tmp.height/2 > nh){
+    var t2=document.createElement("canvas"); t2.width=Math.max(nw,Math.round(tmp.width/2)); t2.height=Math.max(nh,Math.round(tmp.height/2));
+    var c2=t2.getContext("2d"); c2.imageSmoothingQuality="high"; c2.drawImage(tmp,0,0,t2.width,t2.height); tmp=t2;
+  }
+  var out=document.createElement("canvas"); out.width=32; out.height=32;
+  var oc=out.getContext("2d"); oc.fillStyle="#000"; oc.fillRect(0,0,32,32); oc.imageSmoothingQuality="high";
+  oc.drawImage(tmp,0,0,tmp.width,tmp.height,Math.floor((32-nw)/2),Math.floor((32-nh)/2),nw,nh);
+  var px=oc.getImageData(0,0,32,32).data, arr=new Float32Array(1024);
+  for (var i=0;i<1024;i++) arr[i]=Math.min(1, px[i*4]/255*1.15);
+  sctx.clearRect(0,0,32,32); sctx.drawImage(out,0,0);
+  return arr;
+}
+window.AHCR.toInput = toInput;
+
+/* ---------- Output ---------- */
+var big=document.getElementById("big"), nameEl=document.getElementById("name"), confEl=document.getElementById("conf"), verdict=document.getElementById("verdict"), bars=document.getElementById("bars");
+for (var b=0;b<3;b++){ bars.insertAdjacentHTML("beforeend",'<div class="bar"><span class="l">–</span><div class="track"><div class="fill"></div></div><span class="p">–</span></div>'); }
+function reset(){
+  big.textContent="؟"; big.classList.add("empty"); nameEl.textContent="Waiting for a letter"; confEl.textContent="Start drawing on the pad."; verdict.hidden=true;
+  Array.prototype.forEach.call(bars.children,function(r){ r.querySelector(".l").textContent="–"; r.querySelector(".fill").style.width="0"; r.querySelector(".p").textContent="–"; });
+  sctx.clearRect(0,0,32,32);
+}
+function run(){
+  var inp = toInput(cv); if (!inp) return reset();
+  var p = predict(inp), idx = Array.from(p.keys()).sort(function(a,b){return p[b]-p[a];});
+  var top = idx[0];
+  big.textContent = LETTERS[top]; big.classList.remove("empty");
+  nameEl.textContent = NAMES[top];
+  confEl.textContent = (p[top]*100).toFixed(1) + "% confident" + (p[top] < .5 ? ". Not sure; try writing it bigger or clearer." : "");
+  Array.prototype.forEach.call(bars.children,function(r,k){ var i=idx[k]; r.querySelector(".l").textContent=LETTERS[i]; r.querySelector(".fill").style.width=(p[i]*100)+"%"; r.querySelector(".p").textContent=(p[i]*100).toFixed(1)+"%"; });
+  if (target !== null){
+    verdict.hidden=false;
+    if (top===target){ verdict.className="verdict ok"; verdict.textContent="Correct! That's "+NAMES[target]; done[target]=true; chips[target].classList.add("done"); updateScore(); }
+    else { verdict.className="verdict no"; verdict.textContent="Expected "+LETTERS[target]+" ("+NAMES[target]+")"; }
+  } else verdict.hidden=true;
+}
+
+/* ---------- Practice chips ---------- */
+var chipsEl=document.getElementById("chips"), chips=[], target=null, done={}, task=document.getElementById("task");
+LETTERS.forEach(function(l,i){
+  var c=document.createElement("button"); c.className="chip"; c.textContent=l; c.setAttribute("aria-pressed","false"); c.setAttribute("aria-label",NAMES[i]); c.title=NAMES[i];
+  c.addEventListener("click",function(){ choose(target===i?null:i); });
+  chipsEl.appendChild(c); chips.push(c);
+});
+function choose(i){
+  target=i; chips.forEach(function(c,k){ c.setAttribute("aria-pressed", k===i?"true":"false"); });
+  task.innerHTML = i===null ? "Write any letter" : "Write <strong>"+LETTERS[i]+"</strong> ("+NAMES[i]+")";
+  strokes=[]; redraw(); reset();
+}
+document.getElementById("random").addEventListener("click",function(){
+  var left=LETTERS.map(function(_,i){return i;}).filter(function(i){return !done[i]&&i!==target;});
+  if(!left.length) left=LETTERS.map(function(_,i){return i;});
+  choose(left[Math.floor(Math.random()*left.length)]);
+});
+function updateScore(){ document.getElementById("score").textContent="Letters you've written correctly: "+Object.keys(done).length+" of 28"; }
+
+/* ---------- Results chart ---------- */
+var RES = [
+  ["Model 2 · CNN with batch normalisation", "19.7M parameters", 95.12, 96.22],
+  ["Transfer learning · from Russian letters", "pre-trained, fine-tuned", 94.10, 95.77],
+  ["Model 3 · 8-layer VGG-style CNN", "351k parameters", 93.54, null],
+  ["Model 1 · two 5×5 convolutions", "4.7M parameters", 91.40, null],
+  ["AlexNet · published architecture", "input resized to 224 × 224", 87.40, 91.07]
+];
+var rows=document.getElementById("resultRows");
+function pct(v){ return Math.max(0,(v-80)/20*100)+"%"; }
+RES.forEach(function(r){
+  var best = r[3]!==null ? r[3] : r[2];
+  var label = r[3]!==null ? r[2].toFixed(2)+"% → "+r[3].toFixed(2)+"%" : r[2].toFixed(2)+"%";
+  rows.insertAdjacentHTML("beforeend",
+    '<div class="row"><div class="row-top"><b>'+r[0]+'</b><small>'+r[1]+'</small></div>'+
+    '<div class="rbar" role="img" aria-label="'+r[0]+': '+label+'">'+
+      (r[3]!==null ? '<div class="after" style="width:'+pct(r[3])+'"></div><div class="before" style="width:'+pct(r[2])+'"></div>' : '<div class="before" style="width:'+pct(r[2])+'"></div>')+
+      '<span class="val">'+label+'</span></div></div>');
+});
+})();
+</script>
+</body>
+</html>
